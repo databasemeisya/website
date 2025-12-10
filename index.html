@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Dashboard Penjualan 10K – Glass iOS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- jsPDF untuk export PDF -->
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+  <!-- Fonts & Custom CSS -->
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="bg-slate-950 text-slate-50 antialiased overflow-x-hidden">
+
+  <!-- Background gradient + parallax blobs -->
+  <div class="fixed inset-0 -z-20 bg-gradient-to-br from-slate-900 via-slate-950 to-black"></div>
+  <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+    <div class="parallax-layer blur-3xl opacity-40 bg-pink-500/40 rounded-full w-[40rem] h-[40rem] -top-40 -left-40"></div>
+    <div class="parallax-layer blur-3xl opacity-40 bg-cyan-500/40 rounded-full w-[35rem] h-[35rem] top-40 -right-20" data-speed="0.4"></div>
+    <div class="parallax-layer blur-3xl opacity-30 bg-indigo-500/40 rounded-full w-[30rem] h-[30rem] bottom-[-10rem] left-1/3" data-speed="0.2"></div>
+  </div>
+
+  <!-- NAVBAR -->
+  <header class="sticky top-0 z-20 backdrop-blur-xl bg-slate-900/40 border-b border-white/5">
+    <div class="max-w-6xl mx-auto flex items-center justify-between px-4 py-3">
+      <div class="flex items-center gap-2">
+        <div class="w-7 h-7 rounded-2xl bg-slate-50 flex items-center justify-center text-slate-900 text-xs font-semibold shadow-lg shadow-white/20">
+          10K
+        </div>
+        <span class="text-sm font-medium tracking-wide text-slate-100">
+          Dashboard Penjualan
+        </span>
+      </div>
+
+      <nav class="hidden md:flex items-center gap-6 text-xs font-medium text-slate-300">
+        <button class="nav-link active" data-target="stok-view">Stok</button>
+        <button class="nav-link" data-target="penjualan-view">Penjualan</button>
+        <button class="nav-link" data-target="laporan-view">Laporan</button>
+      </nav>
+
+      <button id="reset-day-btn"
+        class="text-[11px] px-3 py-1.5 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 transition-colors duration-200 flex items-center gap-1.5">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        Akhiri Hari / Reset
+      </button>
+    </div>
+  </header>
+
+  <!-- CONTENT WRAPPER -->
+  <main class="max-w-6xl mx-auto px-4 py-8 space-y-10">
+    <!-- HERO -->
+    <section class="relative mb-6 parallax-section" data-speed="0.3">
+      <div
+        class="glass-card px-6 py-6 md:px-10 md:py-8 flex flex-col md:flex-row items-center justify-between gap-6">
+        <div class="space-y-4 max-w-xl">
+          <p class="text-[11px] uppercase tracking-[0.22em] text-slate-300/80">
+             Serba 10K
+          </p>
+          <h1 class="text-3xl md:text-4xl font-semibold tracking-tight text-slate-50 leading-tight">
+            Dashboard Meisya<br class="hidden md:block" />
+            <span class="text-slate-200"></span>
+          </h1>
+          <p class="text-sm text-slate-300 max-w-lg">
+            Input Stok - Record Penjualan - Reporting
+            <span class="font-semibold"></span>
+          </p>
+
+          <div class="flex flex-wrap gap-3 pt-1">
+            <button class="pill-btn primary" data-target="stok-view">
+              Mulai Input Stok
+            </button>
+            <button class="pill-btn subtle" data-target="laporan-view">
+              Lihat Laporan
+            </button>
+          </div>
+        </div>
+
+        <div
+          class="relative w-full md:w-[260px] aspect-[9/16] rounded-[2rem] bg-gradient-to-b from-slate-50/80 to-slate-200/80 shadow-[0_24px_80px_rgba(15,23,42,0.9)] overflow-hidden border border-white/70 phone-mock parallax-section"
+          data-speed="0.15">
+          <div class="absolute inset-0 bg-[radial-gradient(circle_at_0_0,rgba(255,255,255,0.6),transparent_55%),radial-gradient(circle_at_100%_0,rgba(148,163,184,0.7),transparent_55%)] opacity-90">
+          </div>
+          <div class="relative h-full flex flex-col justify-between p-4 text-slate-900">
+            <div class="flex justify-between items-center text-[11px] font-medium">
+              <span>10K Today</span>
+              <span id="hero-today-revenue">Rp 0</span>
+            </div>
+            <div class="space-y-3">
+              <canvas id="hero-sparkline" class="w-full h-24"></canvas>
+              <div class="flex justify-between text-[10px] text-slate-700">
+                <div>
+                  <p class="font-semibold" id="hero-items-sold">0</p>
+                  <p>Item terjual</p>
+                </div>
+                <div class="text-right">
+                  <p class="font-semibold" id="hero-top-product">–</p>
+                  <p>Terlaris</p>
+                </div>
+              </div>
+            </div>
+            <div class="flex justify-between items-center text-[10px] text-slate-700/90">
+              <span>Penjualan stabil hari ini</span>
+              <span class="inline-flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                Live
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- QUICK STATS CARDS -->
+    <section id="quick-stats-section" class="grid md:grid-cols-3 gap-4 parallax-section" data-speed="0.15">
+      <div class="glass-card stat-card">
+        <p class="stat-label">Total Penjualan Hari Ini</p>
+        <p class="stat-value" id="stat-today-revenue">Rp 0</p>
+        <p class="stat-sub">Pendapatan dari semua penjual</p>
+      </div>
+      <div class="glass-card stat-card">
+        <p class="stat-label">Item Terjual Hari Ini</p>
+        <p class="stat-value" id="stat-today-items">0</p>
+        <p class="stat-sub">Total barang keluar</p>
+      </div>
+      <div class="glass-card stat-card">
+        <p class="stat-label">Produk Terlaris</p>
+        <p class="stat-value text-base" id="stat-today-top-product">–</p>
+        <p class="stat-sub">Berdasarkan qty terjual</p>
+      </div>
+    </section>
+
+    <!-- MAIN TABS CONTENT -->
+    <section class="space-y-8">
+
+      <!-- MENU STOK -->
+      <section id="stok-view" class="tab-view">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="section-title">Stok</h2>
+          <span class="badge">Langkah 1 – Input stok harian</span>
+        </div>
+
+        <div class="grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.8fr)] gap-6">
+          <!-- Form stok -->
+          <div class="glass-card space-y-4">
+            <h3 class="card-title">Input Stok Baru</h3>
+            <form id="stock-form" class="space-y-4">
+              <div class="field-group">
+                <label for="stock-seller" class="field-label">Nama Penjual</label>
+                <input id="stock-seller" type="text" required
+                  class="field-input"
+                  placeholder="contoh: Meisya" />
+              </div>
+
+              <div class="field-group">
+                <label for="stock-product" class="field-label">Nama Barang</label>
+                <input id="stock-product" type="text" required
+                  class="field-input"
+                  placeholder="contoh: Bakso" />
+              </div>
+
+              <div class="field-group">
+                <label for="stock-qty" class="field-label">Jumlah Stok (pcs)</label>
+                <input id="stock-qty" type="number" min="0" required
+                  class="field-input"
+                  placeholder="contoh: 50" />
+              </div>
+
+              <p class="text-[11px] text-slate-300/90">
+                Harga per barang otomatis: <span class="font-semibold">Rp 10.000</span>
+              </p>
+
+              <button type="submit" class="pill-btn primary w-full">
+                Simpan / Update Stok Hari Ini
+              </button>
+            </form>
+          </div>
+
+          <!-- Tabel stok -->
+          <div class="glass-card space-y-4">
+            <div class="flex items-center justify-between gap-3">
+              <h3 class="card-title">Stok Hari Ini</h3>
+              <div class="flex items-center gap-2">
+                <input id="stock-date" type="date" class="field-input !h-8 !text-xs !px-2" />
+                <input id="stock-search" type="text"
+                  placeholder="Cari penjual / barang..."
+                  class="field-input !h-8 !text-xs !px-2" />
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-white/5 overflow-hidden bg-slate-900/40">
+              <table class="min-w-full text-xs">
+                <thead class="bg-white/5 text-slate-300">
+                  <tr>
+                    <th class="px-3 py-2 text-left">Penjual</th>
+                    <th class="px-3 py-2 text-left">Barang</th>
+                    <th class="px-3 py-2 text-right">Stok</th>
+                    <th class="px-3 py-2 text-right">Harga</th>
+                    <th class="px-3 py-2 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="stock-table-body" class="divide-y divide-white/5">
+                  <!-- rows via JS -->
+                </tbody>
+              </table>
+              <div id="stock-empty-state" class="py-6 text-center text-[11px] text-slate-400 hidden">
+                Belum ada stok untuk tanggal ini.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MENU PENJUALAN -->
+      <section id="penjualan-view" class="tab-view hidden opacity-0 translate-y-4">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="section-title">Penjualan</h2>
+          <span class="badge badge-soft">Langkah 2 – Catat transaksi</span>
+        </div>
+
+        <div class="grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.8fr)] gap-6">
+          <!-- Pilih penjual & daftar barang -->
+          <div class="glass-card space-y-4">
+            <h3 class="card-title">Pilih Penjual & Barang</h3>
+
+            <div class="field-group">
+              <label class="field-label">Cari Penjual</label>
+              <input id="sales-seller-search" type="text" class="field-input"
+                placeholder="Ketik nama penjual, contoh: Meisya" />
+            </div>
+
+            <div id="sales-product-list" class="space-y-2 max-h-80 overflow-auto text-xs">
+              <!-- daftar barang per penjual -->
+              <p class="text-[11px] text-slate-400">
+                Cari penjual dahulu untuk menampilkan daftar barang & stok hari ini.
+              </p>
+            </div>
+          </div>
+
+          <!-- Ringkasan penjualan hari ini -->
+          <div class="glass-card space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="card-title">Ringkasan Penjualan Hari Ini</h3>
+              <input id="sales-date" type="date" class="field-input !h-8 !text-xs !px-2" />
+            </div>
+
+            <div class="grid grid-cols-3 gap-3 text-[11px]">
+              <div class="mini-stat">
+                <p class="mini-stat-label">Total Pendapatan</p>
+                <p class="mini-stat-value" id="sales-today-revenue">Rp 0</p>
+              </div>
+              <div class="mini-stat">
+                <p class="mini-stat-label">Item Terjual</p>
+                <p class="mini-stat-value" id="sales-today-items">0</p>
+              </div>
+              <div class="mini-stat">
+                <p class="mini-stat-label">Transaksi</p>
+                <p class="mini-stat-value" id="sales-today-transactions">0</p>
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-white/5 overflow-hidden bg-slate-900/40">
+              <table class="min-w-full text-xs">
+                <thead class="bg-white/5 text-slate-300">
+                  <tr>
+                    <th class="px-3 py-2 text-left">Waktu</th>
+                    <th class="px-3 py-2 text-left">Penjual</th>
+                    <th class="px-3 py-2 text-left">Barang</th>
+                    <th class="px-3 py-2 text-right">Qty</th>
+                    <th class="px-3 py-2 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody id="sales-table-body" class="divide-y divide-white/5">
+                  <!-- rows via JS -->
+                </tbody>
+              </table>
+              <div id="sales-empty-state" class="py-6 text-center text-[11px] text-slate-400 hidden">
+                Belum ada penjualan untuk tanggal ini.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MENU LAPORAN -->
+      <section id="laporan-view" class="tab-view hidden opacity-0 translate-y-4">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="section-title">Laporan</h2>
+          <span class="badge badge-soft">Analisis harian s/d tahunan</span>
+        </div>
+
+        <div class="glass-card space-y-4">
+          <div class="flex flex-wrap items-center gap-3 justify-between">
+            <!-- Filter rentang -->
+            <div class="flex flex-wrap gap-2 text-[11px]">
+              <button class="chip active" data-range="daily">Harian</button>
+              <button class="chip" data-range="weekly">Mingguan</button>
+              <button class="chip" data-range="monthly">Bulanan</button>
+              <button class="chip" data-range="yearly">Tahunan</button>
+            </div>
+
+            <!-- Input tanggal / rentang -->
+            <div class="flex flex-wrap items-center gap-2 text-[11px]">
+              <div id="range-daily" class="range-input-group">
+                <input id="report-date" type="date" class="field-input !h-8 !text-xs !px-2" />
+              </div>
+              <div id="range-weekly" class="range-input-group hidden">
+                <label>Mulai:</label>
+                <input id="report-week-start" type="date" class="field-input !h-8 !text-xs !px-2" />
+              </div>
+              <div id="range-monthly" class="range-input-group hidden">
+                <input id="report-month" type="month" class="field-input !h-8 !text-xs !px-2" />
+              </div>
+              <div id="range-yearly" class="range-input-group hidden">
+                <input id="report-year" type="number" min="2020" max="2100"
+                  class="field-input !h-8 !text-xs !px-2" placeholder="2025" />
+              </div>
+
+              <button id="report-run-btn" class="pill-btn primary !text-[11px] !px-3 !py-1.5">
+                Tampilkan
+              </button>
+              <button id="report-export-pdf-btn" class="pill-btn subtle !text-[11px] !px-3 !py-1.5">
+                Export PDF
+              </button>
+            </div>
+          </div>
+
+          <!-- Summary tiles -->
+          <div class="grid md:grid-cols-3 gap-3 text-[11px]">
+            <div class="mini-stat">
+              <p class="mini-stat-label">Total Pendapatan</p>
+              <p class="mini-stat-value" id="report-total-revenue">Rp 0</p>
+            </div>
+            <div class="mini-stat">
+              <p class="mini-stat-label">Total Item Terjual</p>
+              <p class="mini-stat-value" id="report-total-items">0</p>
+            </div>
+            <div class="mini-stat">
+              <p class="mini-stat-label">Rata-rata / Hari</p>
+              <p class="mini-stat-value" id="report-average-per-day">Rp 0</p>
+            </div>
+          </div>
+
+          <!-- Area Chart -->
+          <div class="rounded-2xl border border-white/5 bg-slate-900/40 p-4">
+            <canvas id="report-area-chart" class="w-full h-64"></canvas>
+          </div>
+
+          <!-- Top products -->
+          <div class="rounded-2xl border border-white/5 bg-slate-900/40 p-4">
+            <h3 class="card-title mb-3">Top Produk</h3>
+            <div id="report-top-products" class="space-y-1 text-[11px]">
+              <!-- list via JS -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </section>
+  </main>
+
+  <!-- MODAL TOAST -->
+  <div id="toast"
+    class="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-slate-900/90 text-[11px] text-slate-100 shadow-lg shadow-black/50 border border-white/10 opacity-0 pointer-events-none transition-all duration-300">
+    <!-- message via JS -->
+  </div>
+
+  <!-- APP LOGIC -->
+  <script type="module" src="app.js"></script>
+</body>
+</html>
