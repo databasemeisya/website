@@ -5,7 +5,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 //  Supabase Init
 // =========================
 const SUPABASE_URL = "https://ezgdiavutixitqbfgrsb.supabase.co";
-const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV6Z2RpYXZ1dGl4aXRxYmZncnNiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjUzNzgxNzgsImV4cCI6MjA4MDk1NDE3OH0.EQ3awupuwF0N22FuGMRrBdNsbS9t2v6HsL6FPJX5Ysk";
+const SUPABASE_ANON_KEY =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV6Z2RpYXZ1dGl4aXRxYmZncnNiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjUzNzgxNzgsImV4cCI6MjA4MDk1NDE3OH0.EQ3awupuwF0N22FuGMRrBdNsbS9t2v6HsL6FPJX5Ysk";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -56,7 +57,6 @@ const Utils = {
     return typeof d === "string" ? new Date(d) : d;
   },
 
-  // simple grouping for report
   groupBy(array, keyFn) {
     return array.reduce((acc, item) => {
       const key = keyFn(item);
@@ -130,7 +130,6 @@ const UI = (() => {
       });
     });
 
-    // default
     activateTab("stok-view");
   }
 
@@ -210,9 +209,7 @@ const Charts = (() => {
           legend: { display: false },
           tooltip: {
             callbacks: {
-              label: (ctx) => {
-                return Utils.formatRupiah(ctx.parsed.y);
-              },
+              label: (ctx) => Utils.formatRupiah(ctx.parsed.y),
             },
           },
         },
@@ -263,6 +260,165 @@ const Charts = (() => {
 })();
 
 // =========================
+//  Master Penjual & Menu
+// =========================
+const MasterModule = (() => {
+  const form = document.getElementById("master-form");
+  const sellerInput = document.getElementById("master-seller");
+  const productInput = document.getElementById("master-product");
+  const searchInput = document.getElementById("master-search");
+  const tbody = document.getElementById("master-table-body");
+  const emptyState = document.getElementById("master-empty-state");
+  const sellerDatalist = document.getElementById("seller-datalist");
+  const productDatalist = document.getElementById("product-datalist");
+
+  let masterData = [];
+
+  async function fetchMaster() {
+    const { data, error } = await supabase
+      .from("seller_menu_master")
+      .select("*")
+      .order("seller_name", { ascending: true })
+      .order("product_name", { ascending: true });
+
+    if (error) {
+      console.error(error);
+      return [];
+    }
+    return data || [];
+  }
+
+  function renderDatalists(data) {
+    if (!sellerDatalist || !productDatalist) return;
+
+    const sellerSet = new Set();
+    const productSet = new Set();
+
+    data.forEach((row) => {
+      if (row.seller_name) sellerSet.add(row.seller_name);
+      if (row.product_name) productSet.add(row.product_name);
+    });
+
+    sellerDatalist.innerHTML = "";
+    productDatalist.innerHTML = "";
+
+    sellerSet.forEach((name) => {
+      const opt = document.createElement("option");
+      opt.value = name;
+      sellerDatalist.appendChild(opt);
+    });
+
+    productSet.forEach((name) => {
+      const opt = document.createElement("option");
+      opt.value = name;
+      productDatalist.appendChild(opt);
+    });
+  }
+
+  function renderTable() {
+    if (!tbody) return;
+    tbody.innerHTML = "";
+
+    const term = (searchInput?.value || "").toLowerCase().trim();
+    const filtered = masterData.filter((row) => {
+      if (!term) return true;
+      return (
+        row.seller_name.toLowerCase().includes(term) ||
+        row.product_name.toLowerCase().includes(term)
+      );
+    });
+
+    if (!filtered.length) {
+      emptyState?.classList.remove("hidden");
+      return;
+    }
+    emptyState?.classList.add("hidden");
+
+    filtered.forEach((row) => {
+      const tr = document.createElement("tr");
+      tr.className = "hover:bg-white/5 transition-colors";
+      tr.innerHTML = `
+        <td class="px-3 py-2">${row.seller_name}</td>
+        <td class="px-3 py-2">${row.product_name}</td>
+        <td class="px-3 py-2 text-right">${Utils.formatRupiah(
+          row.price || 10000
+        )}</td>
+        <td class="px-3 py-2 text-right">
+          <button data-master-delete-id="${row.id}"
+            class="text-[11px] text-red-300 hover:text-red-200 underline-offset-2 hover:underline">
+            Hapus
+          </button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    tbody.querySelectorAll("button[data-master-delete-id]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.masterDeleteId;
+        const { error } = await supabase
+          .from("seller_menu_master")
+          .delete()
+          .eq("id", id);
+        if (error) {
+          console.error(error);
+          Utils.showToast("Gagal menghapus master penjual/menu.");
+        } else {
+          Utils.showToast("Master penjual/menu dihapus.");
+          await reload();
+        }
+      });
+    });
+  }
+
+  async function reload() {
+    masterData = await fetchMaster();
+    renderDatalists(masterData);
+    renderTable();
+  }
+
+  function bindEvents() {
+    if (form) {
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const seller = sellerInput.value.trim();
+        const product = productInput.value.trim();
+        if (!seller || !product) return;
+
+        const { error } = await supabase.from("seller_menu_master").upsert(
+          {
+            seller_name: seller,
+            product_name: product,
+            price: 10000,
+          },
+          { onConflict: "seller_name,product_name" }
+        );
+
+        if (error) {
+          console.error(error);
+          Utils.showToast("Gagal menyimpan master penjual/menu.");
+        } else {
+          Utils.showToast("Master penjual/menu disimpan.");
+          form.reset();
+          await reload();
+        }
+      });
+    }
+
+    if (searchInput) {
+      searchInput.addEventListener("input", () => renderTable());
+    }
+  }
+
+  return {
+    async init() {
+      bindEvents();
+      await reload();
+    },
+  };
+})();
+
+// =========================
 //  Stock Module
 // =========================
 const StockModule = (() => {
@@ -303,7 +459,7 @@ const StockModule = (() => {
         console.error(error);
         Utils.showToast("Gagal menyimpan stok.");
       } else {
-        Utils.showToast("Stok berhasil disimpan / diupdate.");
+        Utils.showToast("Stok harian berhasil disimpan / diupdate.");
         form.reset();
         dateInput.value = dateStr;
         await refreshStockTable();
@@ -322,14 +478,13 @@ const StockModule = (() => {
   }
 
   async function fetchStocks(dateStr) {
-    const query = supabase
+    const { data, error } = await supabase
       .from("stocks")
       .select("*")
       .eq("stock_date", dateStr)
       .order("seller_name", { ascending: true })
       .order("product_name", { ascending: true });
 
-    const { data, error } = await query;
     if (error) {
       console.error(error);
       return [];
@@ -369,7 +524,7 @@ const StockModule = (() => {
         <td class="px-3 py-2 text-right">
           <input data-stock-id="${row.id}" type="number" min="0"
             class="w-20 text-right bg-transparent border border-white/10 rounded-full px-2 py-0.5 text-xs"
-            value="${row.remaining_stock}" />
+            value="${row.opening_stock}" />
         </td>
         <td class="px-3 py-2 text-right">${Utils.formatRupiah(row.price)}</td>
         <td class="px-3 py-2 text-right">
@@ -383,7 +538,7 @@ const StockModule = (() => {
       tbody.appendChild(tr);
     });
 
-    // Bind edit & delete
+    // edit stok awal
     tbody.querySelectorAll("input[data-stock-id]").forEach((input) => {
       input.addEventListener("change", async (e) => {
         const id = e.target.dataset.stockId;
@@ -406,6 +561,7 @@ const StockModule = (() => {
       });
     });
 
+    // delete
     tbody.querySelectorAll("button[data-delete-id]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const id = btn.dataset.deleteId;
@@ -442,7 +598,7 @@ const SalesModule = (() => {
   const salesEmptyState = document.getElementById("sales-empty-state");
 
   async function fetchSellerProducts(seller, dateStr) {
-    // Ambil stok hari ini untuk penjual tersebut
+    // stok hari ini untuk penjual tersebut
     const { data, error } = await supabase
       .from("stocks")
       .select("*")
@@ -455,31 +611,9 @@ const SalesModule = (() => {
       return [];
     }
 
-    // kalau stok hari ini tidak ada, tampilkan list barang dari hari-hari sebelumnya (stok = 0)
+    // jika belum input stok hari ini → jangan paksa jual, suruh input stok dulu
     if (!data || data.length === 0) {
-      const { data: history, error: err2 } = await supabase
-        .from("stocks")
-        .select("product_name, price")
-        .eq("seller_name", seller)
-        .order("product_name", { ascending: true });
-
-      if (err2 || !history || history.length === 0) return [];
-
-      const unique = Array.from(
-        new Map(
-          history.map((row) => [row.product_name, row])
-        ).values()
-      );
-
-      return unique.map((row) => ({
-        seller_name: seller,
-        product_name: row.product_name,
-        price: row.price,
-        stock_date: dateStr,
-        opening_stock: 0,
-        remaining_stock: 0,
-        id: null,
-      }));
+      return [];
     }
 
     return data;
@@ -499,12 +633,16 @@ const SalesModule = (() => {
     const products = await fetchSellerProducts(seller, dateStr);
     if (products.length === 0) {
       productListEl.innerHTML =
-        '<p class="text-[11px] text-slate-400">Tidak ada data barang untuk penjual ini.</p>';
+        '<p class="text-[11px] text-slate-400">Belum ada stok hari ini untuk penjual ini. Silakan input stok di menu <b>Stok</b> terlebih dahulu.</p>';
       return;
     }
 
     productListEl.innerHTML = "";
     products.forEach((p) => {
+      const opening = p.opening_stock || 0;
+      const remaining = p.remaining_stock ?? opening;
+      const soldSoFar = Math.max(0, opening - remaining);
+
       const div = document.createElement("div");
       div.className =
         "flex items-center justify-between rounded-xl border border-white/10 bg-slate-900/60 px-3 py-2.5 hover:border-cyan-400/60 transition-colors";
@@ -513,15 +651,19 @@ const SalesModule = (() => {
         <div>
           <p class="text-[12px] font-medium text-slate-50">${p.product_name}</p>
           <p class="text-[10px] text-slate-400">
-            Stok: <span class="font-semibold">${p.remaining_stock}</span> pcs • ${Utils.formatRupiah(p.price || 10000)}
+            Stok awal: <span class="font-semibold">${opening}</span> pcs • 
+            Terjual: <span class="font-semibold">${soldSoFar}</span> pcs • 
+            Sisa: <span class="font-semibold">${remaining}</span> pcs<br />
+            ${Utils.formatRupiah(p.price || 10000)} / pcs
           </p>
         </div>
-        <div class="flex items-center gap-2">
-          <input type="number" min="1"
-            class="w-16 text-xs text-right bg-transparent border border-white/15 rounded-full px-2 py-1"
-            placeholder="qty" />
+        <div class="flex flex-col items-end gap-1">
+          <input type="number" min="0"
+            class="w-20 text-xs text-right bg-transparent border border-white/15 rounded-full px-2 py-1"
+            placeholder="sisa"
+          />
           <button class="pill-btn subtle !px-3 !py-1 !text-[10px]">
-            Jual
+            Simpan Sisa
           </button>
         </div>
       `;
@@ -530,25 +672,41 @@ const SalesModule = (() => {
       const btn = div.querySelector("button");
 
       btn.addEventListener("click", async () => {
-        const qty = Number(qtyInput.value || 0);
-        if (!qty || qty <= 0) {
-          Utils.showToast("Qty harus lebih dari 0.");
+        const sisa = Number(qtyInput.value || 0);
+        const openingStock = p.opening_stock || 0;
+        const prevRemaining = p.remaining_stock ?? openingStock;
+
+        if (openingStock === 0 && prevRemaining === 0) {
+          Utils.showToast("Stok awal belum diinput untuk menu ini.");
           return;
         }
-        if (p.remaining_stock !== null && qty > p.remaining_stock) {
-          Utils.showToast("Qty melebihi stok tersedia.");
+
+        if (sisa < 0) {
+          Utils.showToast("Sisa stok tidak boleh negatif.");
+          return;
+        }
+
+        if (sisa > openingStock) {
+          Utils.showToast("Sisa stok tidak boleh lebih besar dari stok awal.");
+          return;
+        }
+
+        const sold = Math.max(0, prevRemaining - sisa);
+        if (sold === 0) {
+          Utils.showToast("Tidak ada penjualan baru dari update sisa stok.");
           return;
         }
 
         const price = p.price || 10000;
-        const totalAmount = qty * price;
-
-        const dateStrForSale = Utils.parseDateInputOrToday(salesDateInput || null);
+        const totalAmount = sold * price;
+        const dateStrForSale = Utils.parseDateInputOrToday(
+          salesDateInput || null
+        );
 
         const { error } = await supabase.from("sales").insert({
           seller_name: p.seller_name,
           product_name: p.product_name,
-          qty,
+          qty: sold,
           price,
           total_amount: totalAmount,
           sale_date: dateStrForSale,
@@ -560,22 +718,22 @@ const SalesModule = (() => {
           return;
         }
 
-        // update stok jika stok ada
         if (p.id) {
-          const newRemaining = Math.max(0, p.remaining_stock - qty);
           const { error: err2 } = await supabase
             .from("stocks")
-            .update({ remaining_stock: newRemaining })
+            .update({ remaining_stock: sisa })
             .eq("id", p.id);
           if (err2) console.error(err2);
-          else p.remaining_stock = newRemaining;
+          else p.remaining_stock = sisa;
         }
 
-        Utils.showToast("Penjualan tercatat.");
+        Utils.showToast(
+          `Penjualan tercatat (${sold} pcs) berdasarkan sisa stok.`
+        );
         qtyInput.value = "";
         await refreshSalesSummary();
         await DashboardSummary.refresh();
-        await renderSellerProducts(); // refresh stok display
+        await renderSellerProducts(); // refresh tampilan stok awal/terjual/sisa
       });
 
       productListEl.appendChild(div);
@@ -600,7 +758,10 @@ const SalesModule = (() => {
     const dateStr = Utils.parseDateInputOrToday(salesDateInput || null);
     const sales = await fetchSalesByDate(dateStr);
 
-    const totalRevenue = sales.reduce((sum, s) => sum + (s.total_amount || 0), 0);
+    const totalRevenue = sales.reduce(
+      (sum, s) => sum + (s.total_amount || 0),
+      0
+    );
     const totalItems = sales.reduce((sum, s) => sum + (s.qty || 0), 0);
 
     document.getElementById("sales-today-revenue").textContent =
@@ -637,7 +798,6 @@ const SalesModule = (() => {
   }
 
   async function refreshTodayFromStockChange() {
-    // kalau stok berubah, kita bisa refresh penjualan & summary di dashboard
     await refreshSalesSummary();
     await DashboardSummary.refresh();
   }
@@ -645,7 +805,6 @@ const SalesModule = (() => {
   function bindEvents() {
     if (sellerSearch) {
       sellerSearch.addEventListener("input", () => {
-        // slight delay
         setTimeout(renderSellerProducts, 200);
       });
     }
@@ -654,6 +813,7 @@ const SalesModule = (() => {
       salesDateInput.value = Utils.todayDateStr();
       salesDateInput.addEventListener("change", async () => {
         await refreshSalesSummary();
+        await renderSellerProducts();
       });
     }
   }
@@ -665,6 +825,7 @@ const SalesModule = (() => {
     },
     refreshTodayFromStockChange,
     fetchSalesByDate,
+    renderSellerProducts,
   };
 })();
 
@@ -691,6 +852,7 @@ const ReportModule = (() => {
   const totalItemsEl = document.getElementById("report-total-items");
   const avgPerDayEl = document.getElementById("report-average-per-day");
   const topProductsEl = document.getElementById("report-top-products");
+  const sellersSummaryEl = document.getElementById("report-sellers-summary");
 
   let currentRange = "daily";
   let lastReportData = {
@@ -700,6 +862,7 @@ const ReportModule = (() => {
     totalItems: 0,
     daysCount: 1,
     topProducts: [],
+    sellersSummary: [],
     title: "",
   };
 
@@ -759,11 +922,7 @@ const ReportModule = (() => {
       const from = `${year}-${month}-01`;
       const endDate = new Date(Number(year), Number(month), 0).getDate();
       const to = `${year}-${month}-${String(endDate).padStart(2, "0")}`;
-      return {
-        from,
-        to,
-        title: `Bulanan (${m})`,
-      };
+      return { from, to, title: `Bulanan (${m})` };
     }
     if (currentRange === "yearly") {
       const y = reportYear?.value || today.slice(0, 4);
@@ -786,6 +945,8 @@ const ReportModule = (() => {
       avgPerDayEl.textContent = Utils.formatRupiah(0);
       topProductsEl.innerHTML =
         '<p class="text-[11px] text-slate-400">Belum ada data penjualan pada rentang ini.</p>';
+      sellersSummaryEl.innerHTML =
+        '<p class="text-[11px] text-slate-400">Belum ada data penjual pada rentang ini.</p>';
       Charts.updateReportChart([], []);
       lastReportData = {
         labels: [],
@@ -794,6 +955,7 @@ const ReportModule = (() => {
         totalItems: 0,
         daysCount: 1,
         topProducts: [],
+        sellersSummary: [],
         title,
         from,
         to,
@@ -861,6 +1023,48 @@ const ReportModule = (() => {
       topProductsEl.appendChild(div);
     });
 
+    // Rekap per penjual (fee sharing)
+    const groupedBySeller = Utils.groupBy(
+      data,
+      (row) => row.seller_name || "Tanpa Nama"
+    );
+    const sellersSummary = Object.entries(groupedBySeller)
+      .map(([name, rows]) => {
+        const qty = rows.reduce((sum, r) => sum + (r.qty || 0), 0);
+        const revenue = rows.reduce(
+          (sum, r) => sum + (r.total_amount || 0),
+          0
+        );
+        const feePelapak = qty * 1000;
+        const pemilikStok = revenue - feePelapak;
+        return { seller_name: name, qty, revenue, feePelapak, pemilikStok };
+      })
+      .sort((a, b) => b.revenue - a.revenue);
+
+    sellersSummaryEl.innerHTML = "";
+    sellersSummary.forEach((s) => {
+      const row = document.createElement("div");
+      row.className =
+        "flex flex-col md:flex-row md:items-center md:justify-between text-[11px] py-1 border-b border-white/5 last:border-b-0";
+      row.innerHTML = `
+        <div class="mb-1 md:mb-0">
+          <p class="font-medium text-slate-100">${s.seller_name}</p>
+          <p class="text-slate-400">${s.qty} pcs • Pendapatan kotor ${Utils.formatRupiah(
+        s.revenue
+      )}</p>
+        </div>
+        <div class="text-right space-y-0.5">
+          <p>Fee Pelapak: <span class="font-semibold">${Utils.formatRupiah(
+            s.feePelapak
+          )}</span></p>
+          <p>Pemilik Stok: <span class="font-semibold">${Utils.formatRupiah(
+            s.pemilikStok
+          )}</span></p>
+        </div>
+      `;
+      sellersSummaryEl.appendChild(row);
+    });
+
     Charts.updateReportChart(labels, series);
 
     lastReportData = {
@@ -870,6 +1074,7 @@ const ReportModule = (() => {
       totalItems,
       daysCount: dayCount,
       topProducts,
+      sellersSummary,
       title,
       from,
       to,
@@ -903,23 +1108,46 @@ const ReportModule = (() => {
     y += 10;
 
     // Summary
+    const totalFeePelapak = lastReportData.totalItems * 1000;
+    const totalPemilikStok = lastReportData.totalRevenue - totalFeePelapak;
+
     doc.setFont("helvetica", "bold");
     doc.text("Ringkasan", margin, y);
     y += 6;
     doc.setFont("helvetica", "normal");
 
     doc.text(
-      `Total Pendapatan: ${Utils.formatRupiah(lastReportData.totalRevenue)}`,
+      `Total Pendapatan Kotor: ${Utils.formatRupiah(
+        lastReportData.totalRevenue
+      )}`,
       margin,
       y
     );
     y += 5;
-    doc.text(`Total Item Terjual: ${lastReportData.totalItems}`, margin, y);
+    doc.text(
+      `Total Item Terjual: ${lastReportData.totalItems} pcs`,
+      margin,
+      y
+    );
     y += 5;
     doc.text(
       `Rata-rata per Hari: ${Utils.formatRupiah(
         lastReportData.totalRevenue / (lastReportData.daysCount || 1)
       )}`,
+      margin,
+      y
+    );
+    y += 5;
+    doc.text(
+      `Total Fee Pelapak (1.000/item): ${Utils.formatRupiah(
+        totalFeePelapak
+      )}`,
+      margin,
+      y
+    );
+    y += 5;
+    doc.text(
+      `Total untuk Pemilik Stok: ${Utils.formatRupiah(totalPemilikStok)}`,
       margin,
       y
     );
@@ -933,12 +1161,47 @@ const ReportModule = (() => {
 
     if (!lastReportData.topProducts.length) {
       doc.text("Tidak ada data penjualan.", margin, y);
+      y += 8;
     } else {
       lastReportData.topProducts.forEach((p, idx) => {
-        const line = `${idx + 1}. ${p.product_name} - ${p.qty} pcs (${Utils.formatRupiah(
-          p.revenue
-        )})`;
+        const line = `${idx + 1}. ${p.product_name} - ${
+          p.qty
+        } pcs (${Utils.formatRupiah(p.revenue)})`;
         doc.text(line, margin, y);
+        y += 5;
+      });
+      y += 5;
+    }
+
+    // Rekap per penjual
+    doc.setFont("helvetica", "bold");
+    doc.text("Rekap Per Penjual", margin, y);
+    y += 6;
+    doc.setFont("helvetica", "normal");
+
+    if (!lastReportData.sellersSummary.length) {
+      doc.text("Tidak ada data penjual.", margin, y);
+    } else {
+      lastReportData.sellersSummary.forEach((s) => {
+        if (y > 270) {
+          doc.addPage();
+          y = margin;
+        }
+        doc.text(
+          `${s.seller_name}: ${s.qty} pcs, Kotor ${Utils.formatRupiah(
+            s.revenue
+          )}`,
+          margin,
+          y
+        );
+        y += 5;
+        doc.text(
+          `   Fee Pelapak: ${Utils.formatRupiah(
+            s.feePelapak
+          )} | Pemilik Stok: ${Utils.formatRupiah(s.pemilikStok)}`,
+          margin,
+          y
+        );
         y += 5;
       });
     }
@@ -1001,14 +1264,12 @@ const DashboardSummary = (() => {
       }
     });
 
-    // Hero widgets
     Charts.updateHeroFromTodaySummary({
       revenue: totalRevenue,
       items: totalItems,
       topProduct,
     });
 
-    // Quick stats
     document.getElementById("stat-today-revenue").textContent =
       Utils.formatRupiah(totalRevenue);
     document.getElementById("stat-today-items").textContent = totalItems;
@@ -1025,73 +1286,53 @@ const DashboardSummary = (() => {
 function initResetButton() {
   const btn = document.getElementById("reset-day-btn");
   if (!btn) return;
-
   btn.addEventListener("click", () => {
-    // -------------------------
-    // 1. Bersihkan input & tabel
-    // -------------------------
+    // hanya reset tampilan hari ini, data di Supabase tetap untuk laporan
     const stockDate = document.getElementById("stock-date");
     const salesDate = document.getElementById("sales-date");
     const reportDate = document.getElementById("report-date");
     const stockSearch = document.getElementById("stock-search");
-    const salesSellerSearch = document.getElementById("sales-seller-search");
-    const stockTbody = document.getElementById("stock-table-body");
-    const salesTbody = document.getElementById("sales-table-body");
-    const stockEmpty = document.getElementById("stock-empty-state");
-    const salesEmpty = document.getElementById("sales-empty-state");
-    const salesProductList = document.getElementById("sales-product-list");
+    const salesSearch = document.getElementById("sales-seller-search");
 
     if (stockDate) stockDate.value = "";
     if (salesDate) salesDate.value = "";
     if (reportDate) reportDate.value = "";
     if (stockSearch) stockSearch.value = "";
-    if (salesSellerSearch) salesSellerSearch.value = "";
+    if (salesSearch) salesSearch.value = "";
 
-    if (stockTbody) stockTbody.innerHTML = "";
-    if (salesTbody) salesTbody.innerHTML = "";
+    const salesTable = document.getElementById("sales-table-body");
+    const stockTable = document.getElementById("stock-table-body");
+    const stockEmpty = document.getElementById("stock-empty-state");
+    const salesEmpty = document.getElementById("sales-empty-state");
+    const salesProductList = document.getElementById("sales-product-list");
+
+    if (salesTable) salesTable.innerHTML = "";
+    if (stockTable) stockTable.innerHTML = "";
     if (stockEmpty) stockEmpty.classList.remove("hidden");
     if (salesEmpty) salesEmpty.classList.remove("hidden");
-
     if (salesProductList) {
       salesProductList.innerHTML =
-        '<p class="text-[11px] text-slate-400">Cari penjual dahulu untuk menampilkan daftar barang & stok hari ini.</p>';
+        '<p class="text-[11px] text-slate-400">Ketik nama penjual untuk menampilkan daftar barang.</p>';
     }
 
-    // -------------------------
-    // 2. Reset hero dan quick stats
-    // -------------------------
-    // Hero mini phone
-    Charts.updateHeroFromTodaySummary({
-      revenue: 0,
-      items: 0,
-      topProduct: null,
-    });
+    // reset hero & quick stats ke 0 (agar tampil "hari baru")
+    document.getElementById("hero-today-revenue").textContent =
+      Utils.formatRupiah(0);
+    document.getElementById("hero-items-sold").textContent = "0";
+    document.getElementById("hero-top-product").textContent = "–";
 
-    // 3 kartu ringkasan di bawah hero
-    const statTodayRevenue = document.getElementById("stat-today-revenue");
-    const statTodayItems = document.getElementById("stat-today-items");
-    const statTodayTopProduct = document.getElementById("stat-today-top-product");
+    document.getElementById("stat-today-revenue").textContent =
+      Utils.formatRupiah(0);
+    document.getElementById("stat-today-items").textContent = "0";
+    document.getElementById("stat-today-top-product").textContent = "–";
 
-    if (statTodayRevenue) statTodayRevenue.textContent = Utils.formatRupiah(0);
-    if (statTodayItems) statTodayItems.textContent = "0";
-    if (statTodayTopProduct) statTodayTopProduct.textContent = "–";
+    document.getElementById("sales-today-revenue").textContent =
+      Utils.formatRupiah(0);
+    document.getElementById("sales-today-items").textContent = "0";
+    document.getElementById("sales-today-transactions").textContent = "0";
 
-    // Ringkasan di tab Penjualan
-    const salesTodayRevenue = document.getElementById("sales-today-revenue");
-    const salesTodayItems = document.getElementById("sales-today-items");
-    const salesTodayTransactions = document.getElementById(
-      "sales-today-transactions"
-    );
-
-    if (salesTodayRevenue) salesTodayRevenue.textContent = Utils.formatRupiah(0);
-    if (salesTodayItems) salesTodayItems.textContent = "0";
-    if (salesTodayTransactions) salesTodayTransactions.textContent = "0";
-
-    // -------------------------
-    // 3. Info ke user
-    // -------------------------
     Utils.showToast(
-      "Hari diakhiri. Tampilan harian di-reset, data tetap tersimpan di Supabase untuk laporan."
+      "Hari diakhiri. Tampilan direset, data tetap tersimpan di Supabase untuk laporan."
     );
   });
 }
@@ -1102,9 +1343,11 @@ function initResetButton() {
 window.addEventListener("DOMContentLoaded", async () => {
   UI.init();
   Charts.init();
+  await MasterModule.init();
   await StockModule.init();
   await SalesModule.init();
   await ReportModule.init();
   await DashboardSummary.refresh();
   initResetButton();
 });
+
